@@ -432,10 +432,15 @@ async def where_to_play_weekly():
 
 # ── Event digests (Set Championships, Prereleases) ──────────────────────────
 
-def _build_event_digest_messages(title: str, empty_text: str, rows: list, as_of: date) -> list[str]:
+def _build_event_digest_messages(title: str, empty_text: str, rows: list, as_of: date,
+                                 note: str = '') -> list[str]:
     """
     Format digest rows (stores._event_digest_rows) into a list of Discord messages —
     one per unique date, preceded by a header message.
+
+    `note` is a standing disclaimer appended to the header. It rides in the header
+    message rather than its own, so the message count — and with it the in-place
+    edit of an already-posted digest — is unchanged.
     """
     from collections import defaultdict
 
@@ -443,6 +448,8 @@ def _build_event_digest_messages(title: str, empty_text: str, rows: list, as_of:
         f"{title}\n"
         f"*Last updated: {as_of.strftime('%b %-d, %Y')}*"
     )
+    if note:
+        header += f"\n\n{note}"
 
     if not rows:
         return [header + f"\n\n*{empty_text}*"]
@@ -501,6 +508,7 @@ class _DigestSpec:
     title:      Callable[[], str]
     empty_text: str
     active:     Callable[[date], bool]              # is there anything to post today?
+    note:       str = ''                            # standing disclaimer under the header
 
 
 def _set_champs_title() -> str:
@@ -534,6 +542,17 @@ def _ccq_title() -> str:
     return "⚔️ **GTA Lorcana — Upcoming CCQs**"
 
 
+# The CCQ digest is inferred, not sourced: stores.is_ccq_event matches a pinned RPH
+# template UUID or "CCQ" in the store's own event name, and either can miss or
+# mis-tag an event. There is no official Ravensburger list to link yet — add the URL
+# here when one exists.
+_CCQ_NOTE = (
+    "⚠️ **Unofficial list.** This is built automatically from Ravensburger Play Hub "
+    "listings within about 600 km of Toronto: events using the CCQ event template, or "
+    "with \"CCQ\" in the name. It can miss a CCQ or include an event that isn't one."
+)
+
+
 _DIGESTS: tuple[_DigestSpec, ...] = (
     _DigestSpec('set_champs', 'Set Champs', 'set_champs_msg_ids', SET_CHAMPS_CHANNEL_ID, 0,
                 refresh_set_champs, _set_champs_title,
@@ -545,7 +564,8 @@ _DIGESTS: tuple[_DigestSpec, ...] = (
     # always active and the only digest that needs no season at all.
     _DigestSpec('ccq', 'CCQ', 'ccq_msg_ids', CCQ_CHANNEL_ID, 10,
                 fetch_ccqs, _ccq_title,
-                "No CCQs announced in the next six months.", lambda today: True),
+                "No CCQs announced in the next six months.", lambda today: True,
+                note=_CCQ_NOTE),
 )
 
 
@@ -614,7 +634,8 @@ async def _run_digest(spec: _DigestSpec, loop) -> int:
     count, rows = await loop.run_in_executor(None, spec.fetch)
     # TODO: remove when upgraded to 1GB RAM — each fetch pulls a window of RPH events
     gc.collect()
-    messages = _build_event_digest_messages(spec.title(), spec.empty_text, rows, date.today())
+    messages = _build_event_digest_messages(spec.title(), spec.empty_text, rows, date.today(),
+                                            spec.note)
     await _post_event_digest(spec.label, spec.channel_id, spec.state_key, messages, loop)
     return count
 
