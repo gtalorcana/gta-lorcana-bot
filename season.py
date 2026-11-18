@@ -130,10 +130,16 @@ def active_prerelease(today: date | None = None) -> dict | None:
     return min(candidates, key=lambda r: r['prerelease_end']) if candidates else None
 
 
-def prerelease_window(today: date | None = None) -> tuple[str, str, str, str] | None:
-    """(start, end, set_name, season_id) for active_prerelease(), or None."""
-    row = active_prerelease(today)
-    if not row:
+def prerelease_window(today: date | None = None,
+                      season_id: str | None = None) -> tuple[str, str, str, str] | None:
+    """
+    (start, end, set_name, season_id) for active_prerelease(), or None.
+
+    season_id: resolve that season's prerelease instead, whether or not it has ended.
+        Only a backfill wants this — the digest always follows the open window.
+    """
+    row = get_season(season_id) if season_id else active_prerelease(today)
+    if not (row and row.get('prerelease_start') and row.get('prerelease_end')):
         return None
     return (rph_day_start(row['prerelease_start']), rph_day_end(row['prerelease_end']),
             row.get('set_name') or '', row['season'])

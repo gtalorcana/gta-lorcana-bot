@@ -81,6 +81,8 @@ and check it with `/seasons`. The checklist links the tab and has a **Reload** b
 - Also copies `S## Invitational` (who was invited and how they answered) when it exists, `RAW`
   so Discord IDs survive. The `S## Invitational RSVP` tab (names, pronouns, emails) is never
   copied: it stays in the private Bot Database sheet and is kept, not deleted
+- Copies `S## Set Champs` from the Bot Database sheet, and `S## Prerelease` when it exists
+  (seasons before S14 have none)
 - Leaves the League sheet tabs intact — delete them by hand once you've checked the archive
 
 ## Delete old results threads (step 6)

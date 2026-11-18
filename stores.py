@@ -1332,7 +1332,11 @@ def archive_season_data(season_name: str) -> list[str]:
     league_tabs.append((f"{season_name} Invitational", "A1:L"))
     db_tabs = [
         (f"{season_name} Set Champs", _archive_span(season.SET_CHAMPS_EVENTS_RANGE_NAME)),
+        # Same nine columns as Set Champs (_EVENT_DIGEST_HEADER). Optional: seasons
+        # before S14 have no such tab, as the prerelease digest wrote no sheet then.
+        (prerelease_sheet_name(season_name), _archive_span(season.SET_CHAMPS_EVENTS_RANGE_NAME)),
     ]
+    optional_tabs.add(prerelease_sheet_name(season_name))
 
     archived = []
     for title, col_range in league_tabs:
@@ -1370,7 +1374,13 @@ def archive_season_data(season_name: str) -> list[str]:
     for title, col_range in db_tabs:
         read_range = f"{title}!{col_range}"
         print(f"  → Reading {read_range} from Bot Database sheet...")
-        result = _gs.get_values(BOT_DATABASE_SPREADSHEET_ID, read_range)
+        try:
+            result = _gs.get_values(BOT_DATABASE_SPREADSHEET_ID, read_range)
+        except _HttpError as e:
+            if title in optional_tabs and _is_missing_sheet(e):
+                print(f"  · {title} doesn't exist — skipping")
+                continue
+            raise
         rows   = result.get('values', [])
 
         if not rows:
@@ -1628,17 +1638,58 @@ def is_prerelease_event(event: dict) -> bool:
     return _PRERELEASE_KEYWORD in name
 
 
-def fetch_prereleases() -> tuple[int, list]:
+def prerelease_sheet_name(season_id: str) -> str:
+    """The Bot Database tab holding a season's prerelease events."""
+    return f"{season_id} Prerelease"
+
+
+def _write_prerelease_sheet(season_id: str, rows: list) -> None:
+    """
+    Overwrite '<season> Prerelease' in the Bot Database with the header and rows.
+
+    The tab is created here on first write, not by create_season_sheets: a prerelease
+    is listed weeks before its season is rolled over to, so at that point none of the
+    incoming season's tabs exist. The header is rewritten every time for the same
+    reason the Set Champs one is seeded — a tab made by hand has none.
+    """
+    from googleapiclient.errors import HttpError as _HttpError
+
+    title = prerelease_sheet_name(season_id)
+    try:
+        _gs.add_sheet(BOT_DATABASE_SPREADSHEET_ID, title)
+    except _HttpError as e:
+        if not _is_already_exists(e):
+            raise
+    # Clear first: update_values only overwrites as many rows as it is given, so a
+    # refresh with fewer events (a cancellation) would leave the old tail behind.
+    _gs.clear_values(BOT_DATABASE_SPREADSHEET_ID, f"'{title}'!A1:I")
+    _gs.update_values(BOT_DATABASE_SPREADSHEET_ID, f"'{title}'!A1", "USER_ENTERED",
+                      [_EVENT_DIGEST_HEADER] + rows)
+    print(f"  ✓ {title} sheet updated ({len(rows)} row(s))")
+
+
+def fetch_prereleases(season_id: str | None = None, write: bool = True) -> tuple[int, list]:
     """
     Fetch prerelease events for the open prerelease window, including upcoming and
-    in-progress, as digest rows (see _event_digest_rows). Nothing is written to a sheet.
+    in-progress, as digest rows (see _event_digest_rows), and write them to that
+    season's '<season> Prerelease' tab in the Bot Database.
 
     The window comes from season.prerelease_window() — the calendar row whose
     prerelease has not ended, which is normally the *incoming* season, not the one
     being scored. Called daily by event_digests_daily in bot.py.
+
+    season_id: fetch that season's prerelease instead, even if it has ended. For
+        backfilling a tab (scripts/rph_get_prerelease_events.py); the digest passes none.
+    write: False to fetch without touching the sheet.
+
+    The sheet is a record and nothing reads it back, so a failed write is logged and
+    the rows are still returned — the Discord digest must not go stale over it.
     """
-    window = season.prerelease_window()
+    window = season.prerelease_window(season_id=season_id)
     if not window:
+        if season_id:
+            raise RuntimeError(f"{season_id} has no prerelease dates — "
+                               f"fill them in on the Seasons tab.")
         raise RuntimeError("No prerelease window is open — check the Seasons tab "
                            "(prerelease start/end for the incoming season).")
     start_dt, end_dt, set_name, season_id = window
@@ -1657,6 +1708,12 @@ def fetch_prereleases() -> tuple[int, list]:
     filtered = [e for e in events if is_prerelease_event(e)]
     print(f"  ✓ {len(filtered)} prerelease event(s) found (of {len(events)} total in window)")
     rows = _event_digest_rows(filtered)
+    if write:
+        try:
+            _write_prerelease_sheet(season_id, rows)
+        except Exception as e:
+            print(f"  ⚠ Could not write {prerelease_sheet_name(season_id)}: {e} "
+                  f"— digest rows returned anyway")
     return len(rows), rows
 
 # ── CCQs ──────────────────────────────────────────────────────────────────────

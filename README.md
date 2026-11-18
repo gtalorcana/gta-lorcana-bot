@@ -25,6 +25,7 @@ util/
 scripts/
   sync_commands.py                         # Fly.io release_command — syncs slash commands to guild on every deploy
   rph_get_set_championship_events.py       # Manual run — inspect/write Set Champs events from RPH
+  rph_get_prerelease_events.py             # Manual run — inspect/backfill a season's Prerelease tab from RPH
   test_debug_sheet.py                      # Local dev — runs analyse_stores() against a test spreadsheet
 ```
 
