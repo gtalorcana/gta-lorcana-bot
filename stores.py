@@ -1769,6 +1769,42 @@ def is_ccq_event(event: dict) -> bool:
             or bool(_CCQ_NAME_RE.search(event.get('name') or '')))
 
 
+def _iter_upcoming_nearby(today: date, label: str):
+    """
+    Yield every upcoming or in-progress event within _CCQ_RADIUS_MILES over the next
+    _CCQ_LOOKAHEAD_DAYS, in both countries. The wide, seasonless walk behind the CCQ
+    and local-qualifier digests; each filters it with its own matcher.
+
+    Streamed, not collected: this is the widest fetch the bot runs, with hundreds of
+    pages' worth of events across two countries, and only the handful a digest
+    matches is worth keeping in memory. The two digests run a minute apart, so the
+    walk happens twice a day rather than holding one pass's events for both.
+    """
+    start_dt = season.rph_day_start(today.isoformat())
+    end_dt   = season.rph_day_end((today + timedelta(days=_CCQ_LOOKAHEAD_DAYS)).isoformat())
+    print(f"  → Fetching {label} ({today} → +{_CCQ_LOOKAHEAD_DAYS}d, {_CCQ_RADIUS_MILES} miles)...")
+    yield from _rph_api.iter_events(
+        start_date_after=start_dt,
+        start_date_before=end_dt,
+        extra_params={
+            'display_status':   None,
+            # Upcoming only. A past event is nobody's travel plan, and it keeps this
+            # wide fetch to roughly a quarter of the events in the window.
+            'display_statuses': ['upcoming', 'inProgress'],
+            'num_miles':        _CCQ_RADIUS_MILES,
+            # gameplay_format_ids is deliberately left at the league default
+            # (Core + Infinity Constructed). Measured 2026-09-28 over this window:
+            # 2,728 events / ~55 pages with the filter against 3,373 / ~68 without,
+            # and every known CCQ and local qualifier is Constructed, so the filter
+            # costs nothing today. It would hide one run in any other format —
+            # re-check with KEEP_FORMAT_FILTER=False in scripts/rph_get_ccq_events.py
+            # if one is ever reported missing.
+        },
+        require_started=False,
+        countries=None,   # cross-border: Buffalo, Detroit and Syracuse are all inside 600km
+    )
+
+
 def fetch_ccqs(today: date | None = None) -> tuple[int, list]:
     """
     Fetch upcoming CCQs within _CCQ_RADIUS_MILES over the next _CCQ_LOOKAHEAD_DAYS,
@@ -1777,35 +1813,9 @@ def fetch_ccqs(today: date | None = None) -> tuple[int, list]:
     No season is involved: the window is a rolling lookahead from today. Called daily
     by event_digests_daily in bot.py.
     """
-    today    = today or datetime.now(_TZ_TORONTO).date()
-    start_dt = season.rph_day_start(today.isoformat())
-    end_dt   = season.rph_day_end((today + timedelta(days=_CCQ_LOOKAHEAD_DAYS)).isoformat())
-    print(f"  → Fetching CCQs ({today} → +{_CCQ_LOOKAHEAD_DAYS}d, {_CCQ_RADIUS_MILES} miles)...")
-
+    today = today or datetime.now(_TZ_TORONTO).date()
     matched, scanned, by_template, by_name = [], 0, 0, 0
-    # Streamed, not collected: this is the widest fetch the bot runs — hundreds of
-    # pages' worth of events across two countries — and only the handful that match
-    # is worth keeping in memory.
-    for event in _rph_api.iter_events(
-        start_date_after=start_dt,
-        start_date_before=end_dt,
-        extra_params={
-            'display_status':   None,
-            # Upcoming only. A past CCQ is nobody's travel plan, and it keeps this
-            # wide fetch to roughly a quarter of the events in the window.
-            'display_statuses': ['upcoming', 'inProgress'],
-            'num_miles':        _CCQ_RADIUS_MILES,
-            # gameplay_format_ids is deliberately left at the league default
-            # (Core + Infinity Constructed). Measured 2026-09-28 over this window:
-            # 2,728 events / ~55 pages with the filter against 3,373 / ~68 without,
-            # and both known CCQs are Constructed, so the filter costs nothing today.
-            # It would hide a CCQ run in any other format — re-check with
-            # KEEP_FORMAT_FILTER=False in scripts/rph_get_ccq_events.py if one is
-            # ever reported missing.
-        },
-        require_started=False,
-        countries=None,   # cross-border: Buffalo, Detroit and Syracuse are all inside 600km
-    ):
+    for event in _iter_upcoming_nearby(today, "CCQs"):
         scanned += 1
         if not is_ccq_event(event):
             continue
@@ -1822,5 +1832,46 @@ def fetch_ccqs(today: date | None = None) -> tuple[int, list]:
     if by_name:
         print(f"    ⚠ {by_name} matched on the store's event name only — no CCQ template")
 
+    rows = _event_digest_rows(matched, with_region=True)
+    return len(rows), rows
+
+
+# ── Local qualifiers ──────────────────────────────────────────────────────────
+
+# "Local Qualifier" / "LQ" is store wording, not an RPH category: every one found so
+# far (Hyperia City, Dec 2026, all 51 of them at US stores) is a Set Championship on
+# the Set Championship template, and only ~10 of the 51 say LQ in the name. This
+# digest deliberately posts only those ~10. Matching the Set Champs signals too
+# would turn it into a 600km Set Champs list, which is not what it is for, and
+# #gta-set-championships already covers the league's own.
+#
+# Name only, on purpose. "LQ" must stand as a word (a bare substring would match
+# inside other tokens across two countries with no season window to bound it), and
+# "local" alone is never enough: "Locals Night" and store names like "The Local
+# Game Store" are common. Same seasonless, 600km, both-countries fetch as CCQs, so
+# an event that also meets the GTA Set Champs rules is posted in both channels —
+# accepted, by design.
+_LQ_NAME_RE = re.compile(r'\blq\b|\blocal[\s-]*qualifier', re.IGNORECASE)
+
+
+def is_local_qualifier_event(event: dict) -> bool:
+    """True if the store-authored event name says LQ or Local Qualifier."""
+    return bool(_LQ_NAME_RE.search(event.get('name') or ''))
+
+
+def fetch_local_qualifiers(today: date | None = None) -> tuple[int, list]:
+    """
+    Fetch upcoming local qualifiers (by name; see _LQ_NAME_RE) within
+    _CCQ_RADIUS_MILES over the next _CCQ_LOOKAHEAD_DAYS, as digest rows. Nothing is
+    written to a sheet. No season involved. Called daily by event_digests_daily.
+    """
+    today = today or datetime.now(_TZ_TORONTO).date()
+    matched, scanned = [], 0
+    for event in _iter_upcoming_nearby(today, "local qualifiers"):
+        scanned += 1
+        if is_local_qualifier_event(event):
+            matched.append(event)
+
+    print(f"  ✓ {len(matched)} local qualifier event(s) found (of {scanned} scanned in window)")
     rows = _event_digest_rows(matched, with_region=True)
     return len(rows), rows

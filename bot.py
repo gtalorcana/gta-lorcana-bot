@@ -14,6 +14,7 @@ Features:
   - /seasons         — show the season calendar and each digest's window (admins only)
   - /prereleases     — manually refresh and post the prerelease update (admins only)
   - /ccqs            — manually refresh and post the CCQ update (admins only)
+  - /local-qualifiers — manually refresh and post the local qualifier update (admins only)
   - event_digests_daily — refreshes the Set Champs and prerelease digests each morning
   - season_close_daily — posts/refreshes the end-of-season checklist in the mod channel
   - on_member_join / on_member_update — once a member has accepted the rules: Common,
@@ -55,7 +56,7 @@ from typing import Callable
 
 from clients import gs as _gs, rph_api as _rph_api
 from results import process_event_data, remove_event_data
-from stores import analyse_stores, get_expected_stores_for_date, load_bot_state, save_bot_state, load_season_config, refresh_set_champs, fetch_prereleases, fetch_ccqs, set_bot_state_key, delete_bot_state_key, create_season_sheets, archive_season_data, get_etb_approval, append_etb_approval, lookup_player_standings, get_current_display_names, _is_missing_sheet
+from stores import analyse_stores, get_expected_stores_for_date, load_bot_state, save_bot_state, load_season_config, refresh_set_champs, fetch_prereleases, fetch_ccqs, fetch_local_qualifiers, set_bot_state_key, delete_bot_state_key, create_season_sheets, archive_season_data, get_etb_approval, append_etb_approval, lookup_player_standings, get_current_display_names, _is_missing_sheet
 
 from constants import (
     DISCORD_BOT_TOKEN,
@@ -72,6 +73,7 @@ from constants import (
     SET_CHAMPS_CHANNEL_ID,
     PRERELEASE_CHANNEL_ID,
     CCQ_CHANNEL_ID,
+    LOCAL_QUALIFIER_CHANNEL_ID,
     DIGEST_HOUR_ET as _DIGEST_HOUR_ET,
     EVENTS_URL_RE,
     RPH_RETRY_DELAY,
@@ -553,6 +555,21 @@ _CCQ_NOTE = (
 )
 
 
+def _lq_title() -> str:
+    return "🎯 **GTA Lorcana — Upcoming Local Qualifiers**"
+
+
+# Name-only, like stores._LQ_NAME_RE: an event lands here only if its store called it
+# "LQ" or "Local Qualifier". Most Set Championships are not titled that way, so say so
+# — otherwise an empty or short list reads as "there are no Set Championships nearby".
+_LQ_NOTE = (
+    "⚠️ **Unofficial list.** This is built automatically from Ravensburger Play Hub "
+    "listings within about 600 km of Toronto, in Canada and the US: events whose name "
+    "says \"LQ\" or \"Local Qualifier\". A store that didn't title its event that way "
+    "won't appear here."
+)
+
+
 _DIGESTS: tuple[_DigestSpec, ...] = (
     _DigestSpec('set_champs', 'Set Champs', 'set_champs_msg_ids', SET_CHAMPS_CHANNEL_ID, 0,
                 refresh_set_champs, _set_champs_title,
@@ -566,6 +583,12 @@ _DIGESTS: tuple[_DigestSpec, ...] = (
                 fetch_ccqs, _ccq_title,
                 "No CCQs announced in the next six months.", lambda today: True,
                 note=_CCQ_NOTE),
+    # Same seasonless 600km walk as CCQs, so it takes the next minute rather than
+    # sharing :10 — the stagger is what keeps two of these walks out of memory at once.
+    _DigestSpec('lq', 'Local Qualifier', 'lq_msg_ids', LOCAL_QUALIFIER_CHANNEL_ID, 15,
+                fetch_local_qualifiers, _lq_title,
+                "No local qualifiers announced in the next six months.", lambda today: True,
+                note=_LQ_NOTE),
 )
 
 
@@ -5723,6 +5746,12 @@ async def prereleases_command(interaction: discord.Interaction):
 @tree.command(name="ccqs", description="Manually refresh and post the CCQ update (admins only)")
 async def ccqs_command(interaction: discord.Interaction):
     await _digest_command(interaction, _spec('ccq'))
+
+
+@tree.command(name="local-qualifiers",
+              description="Manually refresh and post the local qualifier update (admins only)")
+async def local_qualifiers_command(interaction: discord.Interaction):
+    await _digest_command(interaction, _spec('lq'))
 
 
 if __name__ == "__main__":

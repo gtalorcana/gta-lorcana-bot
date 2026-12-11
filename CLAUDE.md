@@ -45,6 +45,8 @@ search centre and radius, and the results-eligibility distance check
 **GTA-only features** (strip out entirely for white-label):
 - `_CCQ_TEMPLATE_IDS` / `_CCQ_RADIUS_MILES` / `_CCQ_LOOKAHEAD_DAYS` in `stores.py` and
   `CCQ_CHANNEL_ID` in `constants.py` — GTA-specific CCQ digest tuning
+- `_LQ_NAME_RE` / `fetch_local_qualifiers` in `stores.py` and `LOCAL_QUALIFIER_CHANNEL_ID` —
+  the local-qualifier digest, which reuses the CCQ walk
 - `/etb-discount` command + `util/shopify_api_utils.py` — ETB discount integration
 - `SHOPIFY_TOKEN`, `SHOPIFY_STORE_DOMAIN` constants
 - `specs/SHOPIFY_DISCOUNT_SPEC.md`
@@ -88,7 +90,7 @@ via `GH_TOKEN` in `.claude/settings.local.json` (untracked; the repo is public).
   Their phase text is empty, so the Set Champs phase arm cannot work; the template *name* lookup
   stays dead for the reason 39ef4f0 removed it. A rotated UUID is a silent precision loss, not an
   outage — `fetch_ccqs` logs per-arm counts so a zero is visible
-- The CCQ digest is the only one with **no season**: a rolling six-month lookahead, upcoming only,
+- The CCQ and local-qualifier digests are the only ones with **no season**, sharing one walk shape: a rolling six-month lookahead, upcoming only,
   at 373 miles (600 km) across both countries. Those are per-fetch overrides; `num_miles` stays
   `LEAGUE_RADIUS_MILES` (250), because that default defines store classification and
   `#where-to-play`, and results eligibility measures each store against the same radius
@@ -98,7 +100,7 @@ via `GH_TOKEN` in `.claude/settings.local.json` (untracked; the repo is public).
   `count` the endpoint reports, and de-duplicates. A single walk is never trustworthy: 7 of 351
   events vanished from one prerelease week, and 3 of 1,211 from the S13 season window that store
   classification is built on
-- Digests (Set Champs, prereleases, CCQs) are one table: `_DIGESTS` in `bot.py`, refreshed by a single
+- Digests (Set Champs, prereleases, CCQs, local qualifiers) are one table: `_DIGESTS` in `bot.py`, refreshed by a single
   `event_digests_daily` loop, one per minute from `DIGEST_HOUR_ET`. Adding one is a row, not a task.
   The stagger is what keeps two RPH window fetches out of memory at once on a 256MB machine
 - A digest's message IDs live in Bot State (`<key>_msg_ids`, header first) so the daily refresh edits

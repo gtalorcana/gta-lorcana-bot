@@ -19,6 +19,7 @@
 | `/seasons [reload]` | Admin | Show the current and upcoming seasons as the bot reads them (past rows stay in the tab, hidden here), what each digest resolves to, and any problems with the Seasons tab. Read-only |
 | `/set-champs` | Admin | Manually refresh and post the Set Champs digest |
 | `/ccqs` | Admin | Manually refresh and post the CCQ digest in `#ccqs`. No season involved — a rolling six-month lookahead |
+| `/local-qualifiers` | Admin | Manually refresh and post the local qualifier digest in `#local-qualifiers`. Same seasonless window as `/ccqs` |
 | `/prereleases` | Admin | Manually refresh and post the prerelease digest. The window comes from the **Seasons** tab — it is the incoming season's, not the current one's |
 
 > To restrict commands to specific roles, use Discord's server settings: **Server Settings → Integrations → GTA Lorcana Bot** — no code changes needed.
@@ -36,5 +37,6 @@ Admin commands are also accessible to any Discord user ID listed in `ADMIN_USER_
 | ↳ `:00` Set Champs | Season start → Set Champs end, current season | Refreshes the `S## Set Champs` tab and the digest in `#gta-set-championships` |
 | ↳ `:05` Prerelease | While any season's prerelease window has not ended (normally the incoming season) | Refreshes the `S## Prerelease` tab (named for the prerelease's season, created on first write) and the digest in `#gta-prereleases`. A failed sheet write is logged and does not block the post |
 | ↳ `:10` CCQ | Always — rolling six-month lookahead, no season | Refreshes the digest in `#ccqs`. No sheet. The widest fetch the bot runs: 600 km, both countries, ~55 API pages |
+| ↳ `:15` Local Qualifier | Always — same window and radius as CCQ | Refreshes the digest in `#local-qualifiers`: events whose **name** says "LQ" or "Local Qualifier" (`stores._LQ_NAME_RE`), nothing else. No sheet. Walks the same ~55 pages as CCQ, a minute later. An event can also appear in `#gta-set-championships` |
 | `invitational_watch` | Every `INVITE_LOOP_MINUTES` (5); idle unless invites are open | Auto-declines past deadlines (extends instead if the bot was down), sends the one reminder DM, removes a decliner's access after 24h, invites replacements, reposts the roster if it was deleted. Closes the day after the invitational |
 | `keepalive` | Every 30 min | Heartbeat log |

@@ -18,6 +18,7 @@ MOD_CHANNEL_ID        = int(os.getenv("MOD_CHANNEL_ID",        15652034008560435
 SET_CHAMPS_CHANNEL_ID = int(os.getenv("SET_CHAMPS_CHANNEL_ID", 1422319248218525727))
 PRERELEASE_CHANNEL_ID = int(os.getenv("PRERELEASE_CHANNEL_ID", 1550875788084125696))
 CCQ_CHANNEL_ID        = int(os.getenv("CCQ_CHANNEL_ID",        1554217109918064801))
+LOCAL_QUALIFIER_CHANNEL_ID = int(os.getenv("LOCAL_QUALIFIER_CHANNEL_ID", 1580833183249727558))
 # #season-manager — the season-close checklist and the prompts it triggers
 SEASON_CLOSE_CHANNEL_ID = int(os.getenv("SEASON_CLOSE_CHANNEL_ID", 1557615130769096724))
 # #etb-discount — the bot-posted how-to message with the apply button

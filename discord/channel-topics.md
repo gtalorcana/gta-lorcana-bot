@@ -54,6 +54,9 @@ Every Set Championship in the area, refreshed daily through the Set Champs windo
 **#ccqs** (read-only)
 CCQs within 600 km, six months ahead. Refreshed daily.
 
+**#local-qualifiers** (read-only)
+Events titled "LQ" or "Local Qualifier" within 600 km, Canada and US, six months ahead. Refreshed daily.
+
 ---
 
 ## Community
