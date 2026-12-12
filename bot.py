@@ -434,7 +434,7 @@ async def where_to_play_weekly():
 
 # ── Event digests (Set Championships, Prereleases) ──────────────────────────
 
-def _build_event_digest_messages(title: str, empty_text: str, rows: list, as_of: date,
+def _build_event_digest_messages(title: str, empty_text: str, rows: list, as_of: datetime,
                                  note: str = '') -> list[str]:
     """
     Format digest rows (stores._event_digest_rows) into a list of Discord messages —
@@ -443,12 +443,15 @@ def _build_event_digest_messages(title: str, empty_text: str, rows: list, as_of:
     `note` is a standing disclaimer appended to the header. It rides in the header
     message rather than its own, so the message count — and with it the in-place
     edit of an already-posted digest — is unchanged.
+
+    `as_of` is the refresh time in ET (_now_et()), stamped to the minute: the local
+    qualifier digest refreshes every half hour, where a bare date says nothing.
     """
     from collections import defaultdict
 
     header = (
         f"{title}\n"
-        f"*Last updated: {as_of.strftime('%b %-d, %Y')}*"
+        f"*Last updated: {as_of.strftime('%b %-d, %Y, %-I:%M %p')} ET*"
     )
     if note:
         header += f"\n\n{note}"
@@ -511,6 +514,13 @@ class _DigestSpec:
     empty_text: str
     active:     Callable[[date], bool]              # is there anything to post today?
     note:       str = ''                            # standing disclaimer under the header
+    hours:      tuple[int, ...] = (_DIGEST_HOUR_ET,)    # ET hours it refreshes in, at :minute
+    also_minutes: tuple[int, ...] = ()              # further minutes in each of those hours
+
+    def due(self, now_et: datetime) -> bool:
+        """True in the minute(s) this digest is scheduled to refresh."""
+        return (now_et.hour in self.hours
+                and (now_et.minute == self.minute or now_et.minute in self.also_minutes))
 
 
 def _set_champs_title() -> str:
@@ -588,7 +598,13 @@ _DIGESTS: tuple[_DigestSpec, ...] = (
     _DigestSpec('lq', 'Local Qualifier', 'lq_msg_ids', LOCAL_QUALIFIER_CHANNEL_ID, 15,
                 fetch_local_qualifiers, _lq_title,
                 "No local qualifiers announced in the next six months.", lambda today: True,
-                note=_LQ_NOTE),
+                note=_LQ_NOTE,
+                # Every half hour through the day rather than once: stores list their
+                # local qualifiers in a burst when a set's Set Championships are
+                # announced, and a once-a-day list is a day behind exactly then. :15
+                # and :45 are clear of every other digest's minute, so two walks still
+                # never overlap. Not tighter than this: each run rewrites Bot State.
+                hours=tuple(range(_DIGEST_HOUR_ET, 24)), also_minutes=(45,)),
 )
 
 
@@ -657,7 +673,7 @@ async def _run_digest(spec: _DigestSpec, loop) -> int:
     count, rows = await loop.run_in_executor(None, spec.fetch)
     # TODO: remove when upgraded to 1GB RAM — each fetch pulls a window of RPH events
     gc.collect()
-    messages = _build_event_digest_messages(spec.title(), spec.empty_text, rows, date.today(),
+    messages = _build_event_digest_messages(spec.title(), spec.empty_text, rows, _now_et(),
                                             spec.note)
     await _post_event_digest(spec.label, spec.channel_id, spec.state_key, messages, loop)
     return count
@@ -666,16 +682,16 @@ async def _run_digest(spec: _DigestSpec, loop) -> int:
 @tasks.loop(minutes=1)
 async def event_digests_daily():
     """
-    Refresh one digest per minute from _DIGEST_HOUR_ET, in spec order.
+    Refresh one digest per minute from _DIGEST_HOUR_ET, in spec order. A spec may
+    list further hours and minutes (_DigestSpec.hours / .also_minutes) to refresh
+    more than once a day; see _DigestSpec.due.
 
     Staggering by a minute each keeps two RPH window fetches from ever being in
     memory at once, which matters on a 256MB machine. It is a property of the
     schedule rather than a comment repeated in every task.
     """
     now_et = _now_et()
-    if now_et.hour != _DIGEST_HOUR_ET:
-        return
-    spec = next((d for d in _DIGESTS if d.minute == now_et.minute), None)
+    spec = next((d for d in _DIGESTS if d.due(now_et)), None)
     if spec is None or not spec.active(now_et.date()):
         return
 
@@ -820,8 +836,10 @@ async def on_ready():
         today = _now_et().date()
         for spec in _DIGESTS:
             state = "active" if spec.active(today) else "idle"
-            print(f"  ♻ {spec.label} digest scheduled for "
-                  f"{_DIGEST_HOUR_ET}:{spec.minute:02d} ET ({state})")
+            hours = (str(spec.hours[0]) if len(spec.hours) == 1
+                     else f"{spec.hours[0]}-{spec.hours[-1]}")
+            mins  = "/".join(f":{m:02d}" for m in (spec.minute, *spec.also_minutes))
+            print(f"  ♻ {spec.label} digest scheduled for {hours}h at {mins} ET ({state})")
     # Open invitationals, so the watch loop picks their deadlines back up.
     for key, raw in (boot_state or {}).items():
         if key.startswith(_INVITE_PREFIX):

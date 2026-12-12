@@ -33,7 +33,7 @@ Admin commands are also accessible to any Discord user ID listed in `ADMIN_USER_
 | Task | When | What it does |
 |------|------|-------------|
 | `where_to_play_weekly` | Sundays at 11 PM ET | Edits (or posts) the `#where-to-play` messages |
-| `event_digests_daily` | Every minute; acts at `DIGEST_HOUR_ET` (7 AM ET), one digest per minute in `_DIGESTS` order | Refreshes each digest that is active today. One per minute so two RPH window fetches are never in memory at once |
+| `event_digests_daily` | Every minute; acts at `DIGEST_HOUR_ET` (7 AM ET), one digest per minute in `_DIGESTS` order | Refreshes each digest that is active today. A spec's `hours` and `also_minutes` add further refreshes — local qualifiers run every half hour (:15 and :45), 7 AM → midnight ET. The header's *Last updated* line carries the time in ET. One per minute so two RPH window fetches are never in memory at once |
 | ↳ `:00` Set Champs | Season start → Set Champs end, current season | Refreshes the `S## Set Champs` tab and the digest in `#gta-set-championships` |
 | ↳ `:05` Prerelease | While any season's prerelease window has not ended (normally the incoming season) | Refreshes the `S## Prerelease` tab (named for the prerelease's season, created on first write) and the digest in `#gta-prereleases`. A failed sheet write is logged and does not block the post |
 | ↳ `:10` CCQ | Always — rolling six-month lookahead, no season | Refreshes the digest in `#ccqs`. No sheet. The widest fetch the bot runs: 600 km, both countries, ~55 API pages |

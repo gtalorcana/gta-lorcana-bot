@@ -17,7 +17,7 @@ roles posts), `docs/discord-surface/commands.md`, `docs/discord-surface/design-n
 | Area | Symbols |
 |---|---|
 | Bot setup & errors | `GtaLorcanaBot`, `on_app_command_error`, `_is_admin`, `_ch`, `make_embed`, `get_channel_by_id` |
-| Scheduled tasks | `keepalive` (30m), `where_to_play_weekly` (1m tick, posts Sun 11PM ET), `event_digests_daily` (1m tick; one digest per minute from `DIGEST_HOUR_ET`) |
+| Scheduled tasks | `keepalive` (30m), `where_to_play_weekly` (1m tick, posts Sun 11PM ET), `event_digests_daily` (1m tick; one digest per minute from `DIGEST_HOUR_ET`; local qualifiers repeat every half hour via `_DigestSpec.hours` / `also_minutes`) |
 | Where-to-play | `_build_where_to_play_messages`, `_post_where_to_play`, `_grouped_by_day`, `_fmt`, `_last_sunday` |
 | Adding a digest | A row in `_DIGESTS` — never another `@tasks.loop`. Give it a distinct `minute` so its RPH fetch never overlaps another's |
 | Event digests | `_DIGESTS` (the spec table), `_DigestSpec`, `_run_digest`, `event_digests_daily`, `_build_event_digest_messages`, `_post_event_digest` |

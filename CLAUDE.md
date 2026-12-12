@@ -102,6 +102,8 @@ via `GH_TOKEN` in `.claude/settings.local.json` (untracked; the repo is public).
   classification is built on
 - Digests (Set Champs, prereleases, CCQs, local qualifiers) are one table: `_DIGESTS` in `bot.py`, refreshed by a single
   `event_digests_daily` loop, one per minute from `DIGEST_HOUR_ET`. Adding one is a row, not a task.
+  A row's `hours` and `also_minutes` make it refresh more than once a day (local qualifiers:
+  every half hour at :15 and :45, 7 AM → midnight ET).
   The stagger is what keeps two RPH window fetches out of memory at once on a 256MB machine
 - A digest's message IDs live in Bot State (`<key>_msg_ids`, header first) so the daily refresh edits
   in place. If the in-memory list is empty, `_post_event_digest` re-reads the key before posting and
